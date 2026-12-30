@@ -1,0 +1,31 @@
+# TURN genérico (coturn) para Dokploy.
+#
+# network_mode: host é o recomendado: o relay usa milhares de portas UDP
+# (49152-65535) e mapear isso no Docker é lento e frágil. Com host, o
+# container escuta direto nas portas do servidor — libere-as no firewall.
+services:
+  turn:
+    build: .
+    image: turn-server:local
+    container_name: turn-server
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # Obrigatório: segredo compartilhado com os apps (nunca commitar o real).
+      TURN_SECRET: ${TURN_SECRET:?Defina TURN_SECRET no Dokploy}
+      TURN_REALM: ${TURN_REALM:-turn.izi.tec.br}
+      # IP público do servidor (obrigatório atrás de NAT).
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+      TURN_LISTENING_PORT: "3478"
+      TURN_TLS_PORT: "5349"
+      TURN_MIN_PORT: "49152"
+      TURN_MAX_PORT: "65535"
+      # Limites anti-abuso (por sessão/usuário/total).
+      TURN_MAX_BPS: "1000000"
+      TURN_USER_QUOTA: "12"
+      TURN_TOTAL_QUOTA: "1200"
+      # TLS opcional: descomente com certificado montado em /certs.
+      # TURN_CERT_FILE: /certs/fullchain.pem
+      # TURN_KEY_FILE: /certs/privkey.pem
+    # volumes:
+    #   - /caminho/no/servidor/certs:/certs:ro
