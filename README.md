@@ -9,6 +9,10 @@ Sem TURN, chamada entre redes diferentes (4G × Wi-Fi, NAT simétrico) toca mas
 o áudio não fecha. Com TURN, a mídia passa pelo relay quando a conexão direta
 não é possível.
 
+> **Vai passar o trabalho a um agente de IA?** Mande a ele só este endereço:
+> <https://raw.githubusercontent.com/izaiasferreira/turn-server/main/AGENTES.md>
+> Serve para ligar um app ao TURN que já existe e para subir um servidor novo.
+
 ## Subir no Dokploy
 
 1. **DNS**: crie o registro `A` `turn.izi.tec.br` apontando para o IP público
@@ -46,7 +50,7 @@ não é possível.
 No backend do app, configure:
 
 ```env
-TURN_URLS=turn:turn.izi.tec.br:3478?transport=udp,turn:turn.izi.tec.br:3478?transport=tcp
+TURN_URLS=turn:turn.izi.tec.br:3478?transport=udp,turn:turn.izi.tec.br:3478?transport=tcp,turns:turn.izi.tec.br:443?transport=tcp
 TURN_SECRET=<o mesmo segredo do Dokploy>
 STUN_URLS=stun:turn.izi.tec.br:3478
 ```
@@ -74,7 +78,8 @@ const pc = new RTCPeerConnection({
   iceServers: [
     { urls: 'stun:turn.izi.tec.br:3478' },
     { urls: ['turn:turn.izi.tec.br:3478?transport=udp',
-             'turn:turn.izi.tec.br:3478?transport=tcp'],
+             'turn:turn.izi.tec.br:3478?transport=tcp',
+             'turns:turn.izi.tec.br:443?transport=tcp'],
       username, credential },
   ],
 });
@@ -113,6 +118,10 @@ const pc = new RTCPeerConnection({
   defina `TURN_CERT_FILE`/`TURN_KEY_FILE` (ver `docker-compose.yml`).
 
 ## Testar
+
+Sem navegador, com o segredo no ambiente: `node examples/testar.js`. Ele abre o
+relay pelos três endereços, manda mensagens por ele e confere que um segredo
+errado é recusado. Os outros jeitos:
 
 1. **Trickle ICE** (WebRTC samples): abra
    <https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/>,
