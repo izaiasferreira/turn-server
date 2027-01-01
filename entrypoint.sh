@@ -1,7 +1,8 @@
 #!/bin/sh
 # Gera a configuração do coturn a partir do ambiente e sobe o servidor.
 # O segredo (TURN_SECRET) nunca é escrito em arquivo do repositório;
-# ele só existe como variável de ambiente no servidor (Dokploy).
+# ele só existe como variável de ambiente no servidor (Dokploy) e num arquivo
+# temporário do container, legível só pelo coturn.
 set -eu
 
 : "${TURN_SECRET:?Defina TURN_SECRET (segredo compartilhado com os apps)}"
@@ -12,15 +13,26 @@ TLS_PORT="${TURN_TLS_PORT:-5349}"
 MIN_PORT="${TURN_MIN_PORT:-49152}"
 MAX_PORT="${TURN_MAX_PORT:-65535}"
 MAX_BPS="${TURN_MAX_BPS:-1000000}"
-USER_QUOTA="${TURN_USER_QUOTA:-12}"
-TOTAL_QUOTA="${TURN_TOTAL_QUOTA:-1200}"
+USER_QUOTA="${TURN_USER_QUOTA:-30}"
+TOTAL_QUOTA="${TURN_TOTAL_QUOTA:-6000}"
 
-ARGS="--use-auth-secret --static-auth-secret=${TURN_SECRET}"
+# O segredo vai por arquivo: na linha de comando, qualquer usuário do servidor
+# o leria com um `ps`.
+umask 077
+CONF="$(mktemp)"
+printf 'static-auth-secret=%s\n' "${TURN_SECRET}" > "${CONF}"
+
+ARGS="-c ${CONF} --use-auth-secret"
 ARGS="${ARGS} --realm=${REALM} --server-name=${REALM}"
 ARGS="${ARGS} --listening-port=${LISTENING_PORT}"
 ARGS="${ARGS} --min-port=${MIN_PORT} --max-port=${MAX_PORT}"
-ARGS="${ARGS} --fingerprint --lt-cred-mech"
-# Limites para um app/usuário não abusar do relay.
+ARGS="${ARGS} --fingerprint --lt-cred-mech --no-cli --no-rfc5780"
+# Na rede do servidor, escutar só no IP público, e não em cada rede do Docker.
+if [ -n "${TURN_LISTENING_IP:-}" ]; then
+  ARGS="${ARGS} --listening-ip=${TURN_LISTENING_IP} --relay-ip=${TURN_LISTENING_IP}"
+fi
+# Limites para um app/usuário não abusar do relay. max-bps é em BYTES por
+# segundo, por alocação e por sentido.
 ARGS="${ARGS} --max-bps=${MAX_BPS} --user-quota=${USER_QUOTA} --total-quota=${TOTAL_QUOTA}"
 # Nunca retransmitir para rede interna/loopback (anti SSRF/abuso).
 ARGS="${ARGS} --denied-peer-ip=0.0.0.0-0.255.255.255"
@@ -35,7 +47,10 @@ ARGS="${ARGS} --denied-peer-ip=192.168.0.0-192.168.255.255"
 ARGS="${ARGS} --denied-peer-ip=198.51.100.0-198.51.100.255"
 ARGS="${ARGS} --denied-peer-ip=203.0.113.0-203.0.113.255"
 ARGS="${ARGS} --denied-peer-ip=224.0.0.0-255.255.255.255"
-ARGS="${ARGS} --no-multicast-peers --no-loopback-peers"
+# Loopback já é negado por padrão no coturn (só --allow-loopback-peers libera).
+# Mídia WebRTC é UDP: sem relay TCP, ninguém usa o servidor para abrir conexão
+# com outros serviços.
+ARGS="${ARGS} --no-multicast-peers --no-tcp-relay"
 # Log enxuto no stdout do container.
 ARGS="${ARGS} --simple-log --log-file=stdout"
 

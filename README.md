@@ -17,9 +17,15 @@ não é possível.
    - `3478/udp` e `3478/tcp` (STUN/TURN)
    - `5349/tcp` (TURN sobre TLS, opcional)
    - `49152-65535/udp` (faixa de relay da mídia)
-3. **Novo app no Dokploy** a partir deste repositório, tipo **Compose**
-   (`docker-compose.yml`). Ele usa `network_mode: host` de propósito: o relay
-   precisa de milhares de portas UDP e mapear isso no Docker é lento/frágil.
+3. **Serviço no Dokploy** a partir deste repositório. O coturn precisa estar na
+   **rede do servidor** (host): o relay usa milhares de portas UDP e mapear
+   isso no Docker é lento/frágil. Há dois jeitos:
+   - **Application** (Dockerfile), como está hoje em `turn.izi.tec.br`. Em
+     *Advanced → Swarm Settings*: *Network* `[{"Target":"host"}]`, *Update
+     Config* `{"Parallelism":1,"Order":"stop-first"}` (a versão nova só sobe
+     depois que a antiga solta a porta) e a rede `dokploy-network` desligada.
+     Sem isso o serviço sobe, mas ninguém de fora o alcança.
+   - **Compose** (`docker-compose.yml`), que já traz `network_mode: host`.
 4. **Variáveis de ambiente** no Dokploy:
 
    | Variável | Valor |
@@ -27,6 +33,7 @@ não é possível.
    | `TURN_SECRET` | segredo forte, ex. saída de `openssl rand -hex 32` |
    | `TURN_REALM` | `turn.izi.tec.br` |
    | `TURN_EXTERNAL_IP` | IP público do servidor |
+   | `TURN_LISTENING_IP` | IP da placa de rede onde escutar: o próprio IP público quando ele está direto no servidor, ou o IP interno atrás de NAT. Vazio = todas as redes, inclusive as do Docker |
 
 5. Deploy. O healthcheck confirma o coturn de pé; o log do container mostra
    as alocações de relay.
@@ -51,9 +58,9 @@ exemplo). Exemplo Node pronto em
 ```js
 const crypto = require('node:crypto');
 
-function gerarCredencialTurn(segredo, app, ttlSegundos = 3600) {
+function gerarCredencialTurn(segredo, quem, ttlSegundos = 3600) {
   const expira = Math.floor(Date.now() / 1000) + ttlSegundos;
-  const username = `${expira}:${app}`; // ex.: "1798656000:meuape"
+  const username = `${expira}:${quem}`; // ex.: "1798656000:meuape-42"
   const credential = crypto.createHmac('sha1', segredo)
     .update(username).digest('base64');
   return { username, credential };
@@ -75,11 +82,19 @@ const pc = new RTCPeerConnection({
 
 ### Separando os apps
 
-- O sufixo do `username` é o nome do app (`meuape`, `cattalk`, ...): é assim
-  que logs e cotas distinguem quem está usando o relay.
-- Limites anti-abuso já configurados (ajustáveis por variável no compose):
-  `TURN_MAX_BPS=1000000` (1 Mbps por sessão, sobra para áudio),
-  `TURN_USER_QUOTA=12` (alocações por usuário) e `TURN_TOTAL_QUOTA=1200`.
+- O sufixo do `username` identifica o app **e a pessoa** (`meuape-42`,
+  `cattalk-7`, ...). O coturn conta a cota por tudo que vem depois do `:`: se o
+  sufixo for só o nome do app, todos os usuários dele dividem a mesma cota e as
+  ligações passam a falhar quando várias acontecem juntas. Use um id interno,
+  nunca nome, telefone ou e-mail, porque ele aparece no log.
+- Limites anti-abuso já configurados (ajustáveis por variável de ambiente):
+  - `TURN_MAX_BPS=1000000`: **bytes** por segundo, por alocação e por sentido.
+    São 8 Mbps, o bastante para vídeo.
+  - `TURN_USER_QUOTA=30`: alocações por usuário. Uma chamada pode gastar várias
+    (UDP e TCP, para cada placa de rede do aparelho), e as de uma conexão que
+    caiu levam até 10 minutos para vencer.
+  - `TURN_TOTAL_QUOTA=6000`: alocações no servidor inteiro. Só cabe na faixa de
+    16 mil portas acima; ao reduzir a faixa, reduza também esta cota.
 - Se um app precisar de isolamento total, suba outra instância com outro
   `TURN_SECRET` e outro realm — o mesmo repositório serve.
 
@@ -89,6 +104,10 @@ const pc = new RTCPeerConnection({
   credencial válida, sem relay.
 - Relay negado para faixas privadas, loopback, link-local e multicast
   (`denied-peer-ip`), para o servidor não virar ponte para a rede interna.
+- Relay só de UDP (`no-tcp-relay`): a mídia é UDP, e sem relay TCP ninguém usa
+  o servidor para abrir conexão com outros serviços. O cliente continua podendo
+  **falar com o TURN** por TCP (`?transport=tcp`).
+- O segredo não aparece na linha de comando do processo.
 - Só as portas necessárias; log enxuto no stdout.
 - TLS (`turns://`, porta 5349) opcional: monte certificado em `/certs` e
   defina `TURN_CERT_FILE`/`TURN_KEY_FILE` (ver `docker-compose.yml`).
@@ -101,7 +120,7 @@ const pc = new RTCPeerConnection({
    gerados pelo exemplo e clique em *Gather candidates*. Sucesso = aparecer
    candidato do tipo `relay`.
 2. **Gerar credencial de teste**:
-   `TURN_SECRET=<segredo> node examples/credencial-efemera.js meuape`
+   `TURN_SECRET=<segredo> node examples/credencial-efemera.js meuape-teste`
 3. **Na prática**: ligue de um celular no 4G para outro no Wi-Fi pelo app; se
    o áudio fechar, o relay está trabalhando (confira a alocação no log).
 
@@ -109,6 +128,6 @@ const pc = new RTCPeerConnection({
 
 O relay só carrega mídia quando a conexão direta falha. Áudio Opus usa
 ~30–50 kbps por sentido: uma ligação de 10 minutos via relay consome
-aproximadamente 40–75 MB de tráfego do servidor. Vídeo consome muito mais —
-o limite de 1 Mbps por sessão segura o custo; suba `TURN_MAX_BPS` se um dia
-houver vídeo.
+aproximadamente 40–75 MB de tráfego do servidor. Vídeo consome muito mais:
+cada alocação pode chegar a 8 Mbps por sentido. Para segurar o custo num
+servidor só de áudio, baixe `TURN_MAX_BPS` (125000 = 1 Mbps).

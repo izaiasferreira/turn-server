@@ -16,14 +16,17 @@ services:
       TURN_REALM: ${TURN_REALM:-turn.izi.tec.br}
       # IP público do servidor (obrigatório atrás de NAT).
       TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+      # IP da placa de rede onde escutar; vazio = todas.
+      TURN_LISTENING_IP: ${TURN_LISTENING_IP:-}
       TURN_LISTENING_PORT: "3478"
       TURN_TLS_PORT: "5349"
       TURN_MIN_PORT: "49152"
       TURN_MAX_PORT: "65535"
-      # Limites anti-abuso (por sessão/usuário/total).
+      # Limites anti-abuso: bytes/s por alocação (1000000 = 8 Mbps) e número de
+      # alocações por usuário e no total.
       TURN_MAX_BPS: "1000000"
-      TURN_USER_QUOTA: "12"
-      TURN_TOTAL_QUOTA: "1200"
+      TURN_USER_QUOTA: "30"
+      TURN_TOTAL_QUOTA: "6000"
       # TLS opcional: descomente com certificado montado em /certs.
       # TURN_CERT_FILE: /certs/fullchain.pem
       # TURN_KEY_FILE: /certs/privkey.pem
