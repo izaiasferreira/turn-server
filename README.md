@@ -119,7 +119,7 @@ const pc = new RTCPeerConnection({
 
 ## Testar
 
-Sem navegador, com o segredo no ambiente: `node examples/testar.js`. Ele abre o
+Sem navegador, com o segredo no ambiente: `node examples/testar.cjs`. Ele abre o
 relay pelos três endereços, manda mensagens por ele e confere que um segredo
 errado é recusado. Os outros jeitos:
 

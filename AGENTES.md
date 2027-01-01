@@ -69,7 +69,7 @@ rotas.get('/ligacoes/ice', (req, res) => {
 });
 ```
 
-Em outra linguagem, confira a sua conta com este exemplo:
+Em projeto com `import`, troque só a primeira linha. Em outra linguagem, confira a sua conta com este exemplo:
 
 | Entrada | Valor |
 |---|---|
@@ -97,8 +97,8 @@ a mesma lista na opção `iceServers` dela.
 **Primeiro, sem navegador.** Este teste usa o segredo do ambiente, abre o relay pelos três endereços e manda mensagens por ele:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/izaiasferreira/turn-server/main/examples/testar.js
-node testar.js
+curl -fsSLO https://raw.githubusercontent.com/izaiasferreira/turn-server/main/examples/testar.cjs
+node testar.cjs
 ```
 
 Rode onde o `TURN_SECRET` já está definido, como o servidor do app. Não o escreva na linha de comando. Saída esperada:
@@ -136,7 +136,7 @@ Em `pc.getStats()`, o candidato local em uso precisa ter `relayProtocol`. O `can
 
 - [ ] `TURN_SECRET` não aparece no repositório, no código enviado ao aparelho nem em log.
 - [ ] A rota da credencial recusa quem não está logado.
-- [ ] `testar.js` passa com as variáveis do app.
+- [ ] `testar.cjs` passa com as variáveis do app.
 - [ ] Uma ligação fecha com `iceTransportPolicy: 'relay'`, e essa linha saiu do código entregue.
 - [ ] Você disse ao responsável o que não conseguiu testar, como um celular no 4G falando com um Wi-Fi.
 
@@ -204,7 +204,7 @@ docker compose up -d --build
 
 1. `docker ps` mostra o contêiner como `healthy`.
 2. De **outra** máquina, com o `TURN_SECRET` no ambiente:
-   `node testar.js "turn:turn.empresa.com.br:3478?transport=udp" "turn:turn.empresa.com.br:3478?transport=tcp"`.
+   `node testar.cjs "turn:turn.empresa.com.br:3478?transport=udp" "turn:turn.empresa.com.br:3478?transport=tcp"`.
    Testar de dentro do próprio servidor não prova o firewall.
 3. Siga a Parte A com o endereço novo.
 
@@ -218,4 +218,4 @@ Serve a redes que só liberam a web. Há dois jeitos:
   3478 por TCP. É o que está em uso no `turn.izi.tec.br`. Com ele, esse nome não pode servir mais nenhum site.
 - **Certificado próprio, na 5349:** monte os arquivos em `/certs`, legíveis pelo usuário do contêiner, e defina
   `TURN_CERT_FILE` e `TURN_KEY_FILE`. O endereço vira `turns:turn.empresa.com.br:5349?transport=tcp`. Este jeito ainda não foi
-  testado: prove com o `testar.js` antes de usar.
+  testado: prove com o `testar.cjs` antes de usar.

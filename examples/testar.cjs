@@ -1,8 +1,8 @@
 // Prova que o TURN atende, sem navegador e sem instalar nada (Node 18 ou mais novo).
 // Para cada endereço, duas pontas pedem um relay e uma manda mensagens para a outra por ele.
 //
-//   TURN_SECRET=<segredo> node testar.js
-//   TURN_SECRET=<segredo> node testar.js "turn:turn.outro.com.br:3478?transport=udp"
+//   TURN_SECRET=<segredo> node testar.cjs
+//   TURN_SECRET=<segredo> node testar.cjs "turn:turn.outro.com.br:3478?transport=udp"
 //
 // Também aceita os endereços em TURN_URLS, separados por vírgula. Sai com 0 se tudo passou e com 1 se algo falhou.
 // O segredo nunca é impresso.
